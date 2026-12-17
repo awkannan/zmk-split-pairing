@@ -12,6 +12,9 @@ So swapping a half, or recovering from halves that got out of sync, means flashi
 `settings_reset` to both halves and then the normal firmware again. This module adds two runtime ways
 to do it instead. Host pairings and BT profiles are never touched.
 
+Why it's designed this way (both halves must forget, the power-on combo, the hold-off, alternatives
+considered): see [docs/design.md](docs/design.md).
+
 | Trigger | Where | Use it when |
 | --- | --- | --- |
 | **Hold keys at power-on** | devicetree node, per half | swapping a half, or halves that won't connect. You choose which halves are switched on. |
@@ -95,7 +98,7 @@ during the hold-off restarts it. Power-on (boot combo) forgets don't wait.
 
 ## How it works
 
-Only public Zephyr/ZMK interfaces, no ZMK fork:
+Only public Zephyr/ZMK interfaces, no ZMK fork (reasoning in [docs/design.md](docs/design.md)):
 
 - **Central:** reads ZMK's saved peripheral addresses (`ble/peripheral_addresses/*`), calls
   `bt_unpair()` for exactly those addresses, deletes the settings entries, reboots. (ZMK keeps a RAM
