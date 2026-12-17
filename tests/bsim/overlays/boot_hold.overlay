@@ -1,0 +1,17 @@
+#include <dt-bindings/zmk/kscan_mock.h>
+
+/ {
+    split_pairing_boot_reset {
+        compatible = "zmk,split-pairing-boot-reset";
+        key-positions = <0 1>;
+        hold-time-ms = <3000>;
+    };
+};
+
+/* Hold positions 0 and 1 from ~10 ms after boot for 4 s.
+ * (kscan-mock: the first event waits its own delay; each later event waits the
+ * delay of the event before it.) */
+&kscan {
+    events = <ZMK_MOCK_PRESS(0,0,10) ZMK_MOCK_PRESS(0,1,4000)
+              ZMK_MOCK_RELEASE(0,0,10) ZMK_MOCK_RELEASE(0,1,10)>;
+};

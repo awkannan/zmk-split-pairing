@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: MIT
+
+description: Forget the pairing between split halves and reboot (all connected halves)
+
+compatible: "zmk,behavior-split-forget"
+
+include: zero_param.yaml

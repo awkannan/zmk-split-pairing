@@ -1,0 +1,19 @@
+#include <behaviors.dtsi>
+#include <behaviors/split_pairing.dtsi>
+#include <dt-bindings/zmk/keys.h>
+
+&kscan {
+    /delete-property/ exit-after;
+};
+
+/ {
+    keymap {
+        compatible = "zmk,keymap";
+
+        default_layer {
+            bindings = <
+            &split_forget &kp B
+            &kp C         &kp D>;
+        };
+    };
+};

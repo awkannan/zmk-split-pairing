@@ -1,0 +1,14 @@
+/*
+ * SPDX-License-Identifier: MIT
+ */
+
+/ {
+    behaviors {
+        /* Node name must stay <= 8 chars: ZMK forwards behaviors to peripherals by this name, truncated to 8. */
+        /omit-if-no-ref/ split_forget: z_sp_fgt {
+            compatible = "zmk,behavior-split-forget";
+            #binding-cells = <0>;
+            display-name = "Forget Split Pairing";
+        };
+    };
+};

@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: MIT
+
+config ZMK_SPLIT_PAIRING
+    bool
+    default y
+    depends on ZMK_SPLIT_BLE
+    depends on DT_HAS_ZMK_BEHAVIOR_SPLIT_FORGET_ENABLED || DT_HAS_ZMK_SPLIT_PAIRING_BOOT_RESET_ENABLED
+    select REBOOT
+    help
+      Runtime forgetting of the pairing between the halves of a ZMK BLE split.
+      Enabled automatically when the board/keymap uses &split_forget or defines a
+      "zmk,split-pairing-boot-reset" node.
+
+if ZMK_SPLIT_PAIRING
+
+config ZMK_BEHAVIOR_SPLIT_FORGET
+    bool
+    default y
+    depends on DT_HAS_ZMK_BEHAVIOR_SPLIT_FORGET_ENABLED
+
+config ZMK_SPLIT_PAIRING_BOOT_RESET
+    bool
+    default y
+    depends on DT_HAS_ZMK_SPLIT_PAIRING_BOOT_RESET_ENABLED
+
+config ZMK_SPLIT_PAIRING_CENTRAL_REBOOT_DELAY_MS
+    int "Delay before the central forgets and reboots (ms)"
+    default 500
+    help
+      &split_forget is a global behavior: the central first forwards it to the
+      connected peripherals, then runs it locally. The central waits this long
+      before dropping the connections, so the forwarded press reaches the
+      peripherals first.
+
+config ZMK_SPLIT_PAIRING_PERIPHERAL_REBOOT_DELAY_MS
+    int "Delay before a peripheral forgets and reboots (ms)"
+    default 50
+
+config ZMK_SPLIT_PAIRING_LOG_BONDS
+    bool "Log stored BLE bonds at boot and before forgetting"
+    help
+      Debug aid: logs every stored bond (hosts and split halves) shortly after
+      boot and before a forget. Used by the BabbleSim tests.
+
+config ZMK_SPLIT_PAIRING_BSIM_TEST_SUPPORT
+    bool "BabbleSim test support (test builds only)"
+    depends on BOARD_NRF52_BSIM
+    help
+      Makes the simulated nRF52 behave like hardware for tests/bsim: a reboot
+      takes only this device off the simulated radio (instead of ending the
+      whole simulation), and the BLE identity comes from FICR. Test builds only.
+
+endif

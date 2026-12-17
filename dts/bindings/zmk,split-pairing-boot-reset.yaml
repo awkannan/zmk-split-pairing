@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+
+description: |
+  Forget the split pairing when the given keys are held right after power-on.
+  Only keys physically on this half count, so it works on a peripheral that
+  cannot reach its central.
+
+compatible: "zmk,split-pairing-boot-reset"
+
+properties:
+  key-positions:
+    type: array
+    required: true
+    description: Key positions (keymap positions) that must all be held. Max 8.
+  boot-window-ms:
+    type: int
+    default: 5000
+    description: The keys must all be pressed within this long after boot.
+  hold-time-ms:
+    type: int
+    default: 3000
+    description: How long all keys must stay held before the pairing is forgotten.
