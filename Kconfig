@@ -32,6 +32,16 @@ config ZMK_SPLIT_PAIRING_CENTRAL_REBOOT_DELAY_MS
       before dropping the connections, so the forwarded press reaches the
       peripherals first.
 
+config ZMK_SPLIT_PAIRING_FORGET_HOLDOFF_MS
+    int "After &split_forget, how long the central refuses new halves (ms)"
+    default 15000
+    help
+      &split_forget can only be pressed while the old half is connected, so it
+      is still on when both halves forget. Without a pause the central would
+      pair right back with it. For this long after the reboot the central
+      refuses every half, so a half being replaced can be switched off first.
+      Power-on (boot-hold) forgets don't wait. 0 disables the pause.
+
 config ZMK_SPLIT_PAIRING_PERIPHERAL_REBOOT_DELAY_MS
     int "Delay before a peripheral forgets and reboots (ms)"
     default 50

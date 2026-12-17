@@ -140,7 +140,9 @@ test_baseline_half_ignores_new_central() {
     expect_not "P1 never pairs C2" 2 1 "Security changed: .* level 2"
 }
 
-# &split_forget pressed while connected: both halves forget, then a new right half pairs.
+# &split_forget pressed while connected: both halves forget. The old half is still
+# on, so the central must refuse it during the hold-off; once the old half is
+# switched off, a new right half pairs.
 test_keymap_forget_then_new_half() {
     start_test keymap_forget_then_new_half
     phase 1 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
@@ -149,27 +151,72 @@ test_keymap_forget_then_new_half() {
 
     phase 2 central_press_forget:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
     expect "C1 forgets P1" 2 0 "Forgetting split peripheral $p1"
+    expect "C1 sets up the hold-off" 2 0 "Refusing new halves for 5000 ms after reboot"
     expect "C1 reboots" 2 0 "Split pairing forgotten, rebooting"
     expect "P1 got the forwarded press and forgets C1" 2 1 "Forgetting split central"
     expect "P1 reboots" 2 1 "Split pairing forgotten, rebooting"
 
-    phase 3 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P2:p2
-    local p2; p2=$(identity 3 1)
-    expect "C1 pairs with new half P2 ($p2)" 3 0 "Storing peripheral $p2"
-    expect "P2 is secured" 3 1 "Security changed: .* level 2"
+    # Old half still on and now unpaired: the hold-off must keep it out.
+    phase 3 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
+    expect "C1 is holding off" 3 0 "Refusing new halves for 5000 ms"
+    expect "C1 refuses the old half while holding off" 3 0 "Unable to reserve peripheral slot"
+    expect_not "C1 does not pair with P1" 3 0 "Storing peripheral $p1"
+    expect "C1 ends the hold-off and reboots" 3 0 "Hold-off over, rebooting"
+
+    # Old half switched off, new half on.
+    phase 4 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P2:p2
+    local p2; p2=$(identity 4 1)
+    expect_not "C1 no longer holding off" 4 0 "Refusing new halves"
+    expect "C1 pairs with new half P2 ($p2)" 4 0 "Storing peripheral $p2"
+    expect "P2 is secured" 4 1 "Security changed: .* level 2"
 }
 
-# After both forget, the SAME two halves pair with each other again.
+# Re-sync: after &split_forget and the hold-off, the SAME two halves pair again.
 test_keymap_forget_then_same_half() {
     start_test keymap_forget_then_same_half
     phase 1 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
+    local p1; p1=$(identity 1 1)
     phase 2 central_press_forget:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
     expect "P1 forgets C1" 2 1 "Forgetting split central"
     phase 3 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
+    expect "C1 holds off, then reboots" 3 0 "Hold-off over, rebooting"
+    phase 4 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
+    expect "P1 kept its BLE identity across the forget" 4 1 "Identity: $p1"
+    expect "C1 re-pairs with P1" 4 0 "Storing peripheral $p1"
+    expect "P1 is secured" 4 1 "Security changed: .* level 2"
+}
+
+# Power-cycling the central during the hold-off doesn't end it early.
+test_holdoff_survives_power_cycle() {
+    start_test holdoff_survives_power_cycle
+    phase 1 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
+    phase 2 central_press_forget:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
+    SIM_SECONDS=3 phase 3 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P2:p2
+    expect "C1 holding off" 3 0 "Refusing new halves for 5000 ms"
+    expect_not "C1 switched off before the hold-off ended" 3 0 "Hold-off over"
+    phase 4 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P2:p2
+    local p2; p2=$(identity 4 1)
+    expect "C1 still holding off after power-on" 4 0 "Refusing new halves for 5000 ms"
+    expect_not "and refuses P2 meanwhile" 4 0 "Storing peripheral $p2"
+    expect "then ends the hold-off" 4 0 "Hold-off over, rebooting"
+    phase 5 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P2:p2
+    expect "C1 pairs with P2" 5 0 "Storing peripheral $p2"
+}
+
+# Left half's boot combo (old right half off): pairs a new right half right away, no hold-off.
+test_central_boot_hold_then_new_half() {
+    start_test central_boot_hold_then_new_half
+    phase 1 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
     local p1; p1=$(identity 1 1)
-    expect "P1 kept its BLE identity across the forget" 3 1 "Identity: $p1"
-    expect "C1 re-pairs with P1" 3 0 "Storing peripheral $p1"
-    expect "P1 is secured" 3 1 "Security changed: .* level 2"
+    phase 2 central_boot_hold:$SEED_C1:c1
+    expect "C1 sees boot combo held" 2 0 "Boot reset keys held"
+    expect "C1 forgets P1" 2 0 "Forgetting split peripheral $p1"
+    expect_not "no hold-off for boot combo" 2 0 "Refusing new halves"
+    phase 3 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P2:p2
+    local p2; p2=$(identity 3 1)
+    expect_not "C1 not holding off" 3 0 "Refusing new halves"
+    expect "C1 pairs with new half P2 right away" 3 0 "Storing peripheral $p2"
+    expect "P2 is secured" 3 1 "Security changed: .* level 2"
 }
 
 # Forgetting the split must keep the computer/phone pairing.
@@ -183,6 +230,7 @@ test_host_bond_survives() {
 
     phase 3 central_idle:$SEED_C1:c1
     expect "after reboot C1 still has exactly 1 bond" 3 0 "1 stored bond\(s\) at boot"
+    expect "(and is holding off)" 3 0 "Refusing new halves"
     expect_not "and it is not P1" 3 0 "Stored bond: $p1"
 }
 
@@ -211,11 +259,36 @@ test_boot_hold_too_short() {
     expect "P1 reconnects to C1 as usual" 2 1 "Security changed: .* level 2"
 }
 
+# Known limit (documents behavior, never fails): only the central forgets (its boot
+# combo) while the OLD peripheral, which still has its bond, is on next to a new one.
+# The old half wins, and pairing then fails because it still holds the old keys.
+# Hence: switch the old half off before using the central's boot combo.
+test_central_only_forget_race() {
+    start_test central_only_forget_race
+    phase 1 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1
+    local p1; p1=$(identity 1 1)
+    phase 2 central_boot_hold:$SEED_C1:c1
+    expect "C1 forgets P1 (boot combo, P1 off)" 2 0 "Forgetting split peripheral $p1"
+
+    phase 3 central_idle:$SEED_C1:c1 peripheral_idle:$SEED_P1:p1 peripheral_idle:$SEED_P2:p2
+    local p2; p2=$(identity 3 2)
+    if devlog 3 0 | grep -q "Storing peripheral $p1"; then
+        log "    note: C1 re-paired with the OLD half P1 ($p1)"
+    elif devlog 3 0 | grep -q "Storing peripheral $p2"; then
+        log "    note: C1 paired with the NEW half P2 ($p2)"
+    else
+        log "    note: C1 paired with neither"
+    fi
+    devlog 3 1 | grep -q "Security changed: .* level 2" && log "    note: old half P1 is secured with C1"
+    devlog 3 2 | grep -q "Security changed: .* level 2" && log "    note: new half P2 is secured with C1"
+}
+
 # ---------------------------------------------------------------- main
 
 mkdir -p "$BUILD" "$BIN"
 build_fw central_idle central idle
 build_fw central_press_forget central press_forget
+build_fw central_boot_hold central central_boot_hold
 build_fw peripheral_idle peripheral idle
 build_fw peripheral_boot_hold peripheral boot_hold
 build_fw peripheral_boot_hold_short peripheral boot_hold_short

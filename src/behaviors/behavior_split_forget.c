@@ -17,7 +17,8 @@ LOG_MODULE_DECLARE(zmk_split_pairing, CONFIG_ZMK_LOG_LEVEL);
 
 static int on_keymap_binding_pressed(struct zmk_behavior_binding *binding,
                                      struct zmk_behavior_binding_event event) {
-    zmk_split_pairing_forget();
+    /* The other half is necessarily on right now: give the user time to switch it off. */
+    zmk_split_pairing_forget(true);
     return ZMK_BEHAVIOR_OPAQUE;
 }
 

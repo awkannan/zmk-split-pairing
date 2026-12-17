@@ -14,8 +14,8 @@ to do it instead. Host pairings and BT profiles are never touched.
 
 | Trigger | Where | Use it when |
 | --- | --- | --- |
-| `&split_forget` key | keymap (runs on every connected half) | the halves are connected, or the central is fine and a **new peripheral** is coming |
-| Hold keys at power-on | devicetree node, per half | a half can't reach its partner, e.g. a **new central**: the old peripheral can't be reached through the keymap |
+| **Hold keys at power-on** | devicetree node, per half | swapping a half, or halves that won't connect. You choose which halves are switched on. |
+| **`&split_forget` key** | keymap (runs on every connected half) | the halves are still connected: re-pair them, or start a swap without unplugging anything |
 
 Each half forgets its partner, then reboots and comes back ready to pair: the central accepts the first
 unpaired half it sees, and the peripheral advertises as unpaired.
@@ -34,20 +34,6 @@ unpaired half it sees, and the peripheral advertises as unpaired.
       revision: main   # pin a tag/SHA for releases
 ```
 
-### `&split_forget` key
-
-```dts
-#include <behaviors/split_pairing.dtsi>
-
-/* e.g. on a function layer, next to &bt BT_CLR */
-&split_forget
-```
-
-`&split_forget` is a *global* behavior: the central forwards the press to every connected peripheral,
-waits `CONFIG_ZMK_SPLIT_PAIRING_CENTRAL_REBOOT_DELAY_MS` (default 500 ms) so the forward gets through,
-then forgets its own side. Pressed with no peripheral connected, only the central forgets.
-It fires on press, so put it on a layer (or behind a hold-tap) to avoid accidents.
-
 ### Hold keys at power-on
 
 Add to each half's devicetree (board `.dts` or shield `.overlay`), using keymap positions of keys
@@ -65,29 +51,47 @@ Add to each half's devicetree (board `.dts` or shield `.overlay`), using keymap 
 ```
 
 Waking from deep sleep is also a boot, so pick a combo nobody holds by accident when waking the board.
+Don't put a key that is bound to `&split_forget` on the base layer into a combo: it would fire on its own first.
+
+The node goes in each half's own devicetree, not the shared `.keymap`: a half only sees its own keys,
+so a combo spanning both halves could never complete.
+
+### `&split_forget` key
+
+```dts
+#include <behaviors/split_pairing.dtsi>
+
+/* e.g. on a function layer, next to &bt BT_CLR */
+&split_forget
+```
+
+`&split_forget` is a *global* behavior: the central forwards the press to every connected peripheral,
+waits `CONFIG_ZMK_SPLIT_PAIRING_CENTRAL_REBOOT_DELAY_MS` (default 500 ms) so the forward gets through,
+then forgets its own side. Pressed with no peripheral connected, only the central forgets.
+It fires on press, so put it on a layer (or behind a hold-tap) to avoid accidents.
+
+**Hold-off:** the old half is necessarily still on when you press `&split_forget`, so right after
+rebooting the central refuses every half for `CONFIG_ZMK_SPLIT_PAIRING_FORGET_HOLDOFF_MS`
+(default 15 s), then reboots once more and pairs with the first unpaired half. Switch the old half off
+during that time if you're replacing it; leave it on to re-pair the same halves. A power cycle
+during the hold-off restarts it. Power-on (boot combo) forgets don't wait.
 
 ### Recipes
 
-- **New right half:** press `&split_forget` (or hold the left half's boot combo), then power on the new right half.
-- **New left half:** hold the old right half's boot combo while switching it on, then power on the new left half.
-- **Halves out of sync:** press `&split_forget` if they still connect; otherwise do the boot combo on both halves.
-
-## Config
-
-| Kconfig | Default | |
-| --- | --- | --- |
-| `CONFIG_ZMK_SPLIT_PAIRING_CENTRAL_REBOOT_DELAY_MS` | 500 | central's wait before forgetting, so the forwarded press reaches peripherals |
-| `CONFIG_ZMK_SPLIT_PAIRING_PERIPHERAL_REBOOT_DELAY_MS` | 50 | |
-| `CONFIG_ZMK_SPLIT_PAIRING_LOG_BONDS` | n | log stored bonds at boot and around a forget (debugging over USB logging) |
-
-The module enables itself when the keymap uses `&split_forget` or a `zmk,split-pairing-boot-reset`
-node exists, on BLE split builds only.
+- **New right half:** with the old right half off, hold the left half's combo while switching it on,
+  then switch on the new right half. (Or press `&split_forget`, switch the old right half off within
+  15 s, then switch on the new one.)
+- **New left half:** hold the old right half's combo while switching it on, then switch on the new left half.
+- **Halves out of sync:** press `&split_forget` if they still connect (re-pairs after the 15 s hold-off);
+  otherwise hold the combo on both halves while switching them on.
+- Only the halves you're pairing should be on: a central that forgets while the **old** peripheral is
+  still on and paired takes it back (see the `central_only_forget_race` test).
 
 ## Known limits
 
 - An unpaired central pairs with the **first** unpaired ZMK half it hears (stock ZMK behaves the same).
   With several keyboards around, power on only the halves you mean to pair.
-- No visual feedback yet beyond the reboot; pairing indicators are planned separately.
+- No visual feedback yet beyond the reboot (the hold-off is invisible); pairing indicators are planned separately.
 
 ## How it works
 
@@ -96,6 +100,9 @@ Only public Zephyr/ZMK interfaces, no ZMK fork:
 - **Central:** reads ZMK's saved peripheral addresses (`ble/peripheral_addresses/*`), calls
   `bt_unpair()` for exactly those addresses, deletes the settings entries, reboots. (ZMK keeps a RAM
   copy of the addresses; the reboot reloads it from the now empty settings.)
+- **Hold-off:** instead of leaving the slots empty, the central fills them with a placeholder address no
+  device has and saves a `split_pairing/holdoff` flag, so ZMK refuses every half. When the timer ends it
+  removes both and reboots. `zmk_split_pairing_is_holding_off()` reports the state (e.g. for an LED).
 - **Peripheral:** `bt_unpair()` for its only bond (the central), reboots; with no bond it advertises
   as unpaired again.
 
@@ -106,7 +113,10 @@ Only public Zephyr/ZMK interfaces, no ZMK fork:
 phases, like a real reboot. Covered:
 
 - baselines: without this module a paired central refuses a new half, and a paired half ignores a new central;
-- `&split_forget` → both halves forget → a **new** half pairs; the **same** halves re-pair (and keep their BLE identity);
+- `&split_forget` → both halves forget → the hold-off refuses the old half while it's still on → a **new**
+  half pairs afterwards; the **same** halves re-pair (and keep their BLE identity);
+- the hold-off survives a power cycle;
+- the central's boot combo pairs a new half right away (no hold-off);
 - a host pairing survives `&split_forget` (only the half's bond is removed);
 - the boot-hold combo lets a **new central** pair with the old peripheral; a too-short hold does nothing.
 

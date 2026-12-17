@@ -38,7 +38,8 @@ static bool window_closed;
 static void hold_complete(struct k_work *work) {
     if (held == ALL_HELD) {
         LOG_INF("Boot reset keys held for %d ms", HOLD_TIME_MS);
-        zmk_split_pairing_forget();
+        /* Done at power-on, when the user controls which halves are on: no hold-off. */
+        zmk_split_pairing_forget(false);
     }
 }
 
